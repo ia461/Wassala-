@@ -1,0 +1,12 @@
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+
+# رابط نظيف للـ webhook (بعض الفورمات ما يقبلوش /.netlify/ فالرابط)
+[[redirects]]
+  from = "/api/chargily-webhook"
+  to = "/.netlify/functions/chargily-webhook"
+  status = 200
+  force = true
