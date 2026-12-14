@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Wassala — Live trip</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap');
+:root{--bg:#fdf6f8;--card:#fff;--ink:#2a1a22;--dim:#7e6a74;--line:#eedbe2;--main:#8c3a57;--ok:#3f8a5d;--bad:#b3263e}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font-family:'Cairo',system-ui,sans-serif;background:var(--bg);color:var(--ink);display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+.brand{font-weight:800;color:var(--main);font-size:18px}
+.lang button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:4px 8px;font:inherit;font-size:12px;cursor:pointer}
+.lang button.on{background:var(--main);color:#fff;border-color:var(--main)}
+#map{flex:1;min-height:240px}
+.panel{background:var(--card);border-top:1px solid var(--line);padding:14px 16px calc(14px + env(safe-area-inset-bottom))}
+.st{display:inline-block;padding:5px 12px;border-radius:99px;font-weight:700;font-size:13px;background:#f2dfe6;color:var(--main)}
+.st.ok{background:#e3f3ea;color:var(--ok)}.st.bad{background:#fbe4e8;color:var(--bad)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px}
+.row span:first-child{color:var(--dim)}.row span:last-child{font-weight:600;text-align:end}
+.note{font-size:12px;color:var(--dim);margin-top:8px}
+</style>
+</head>
+<body>
+<header><div class="brand">وصالة · Wassala</div><div class="lang" id="lang"></div></header>
+<div id="map"></div>
+<div class="panel">
+  <div><span class="st" id="st">…</span></div>
+  <div class="row"><span data-k="who"></span><span id="who">—</span></div>
+  <div class="row"><span data-k="from"></span><span id="from">—</span></div>
+  <div class="row"><span data-k="to"></span><span id="to">—</span></div>
+  <div class="row"><span data-k="upd"></span><span id="upd">—</span></div>
+  <div class="note" data-k="note"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const T={
+ ar:{who:'الرحلة',from:'من',to:'إلى',upd:'آخر تحديث للموقع',note:'هذا رابط تتبع مباشر وسري. يتوقف بعد انتهاء الرحلة.',
+  pending:'في انتظار سائقة',accepted:'السائقة في الطريق',arrived:'السائقة وصلت',in_progress:'الرحلة جارية',completed:'انتهت الرحلة ✓',cancelled:'أُلغيت الرحلة',
+  ended:'انتهى التتبع',bad:'رابط غير صالح',noloc:'لا يوجد موقع حاليا',kids:' · 👶 مع أطفال',with:'مع'},
+ fr:{who:'Trajet',from:'De',to:'Vers',upd:'Dernière position',note:'Lien de suivi en direct, privé. Il s’arrête à la fin du trajet.',
+  pending:'En attente d’une conductrice',accepted:'La conductrice est en route',arrived:'La conductrice est arrivée',in_progress:'Trajet en cours',completed:'Trajet terminé ✓',cancelled:'Trajet annulé',
+  ended:'Suivi terminé',bad:'Lien invalide',noloc:'Position indisponible',kids:' · 👶 avec enfants',with:'avec'},
+ en:{who:'Trip',from:'From',to:'To',upd:'Last location update',note:'Private live-tracking link. It stops when the trip ends.',
+  pending:'Waiting for a driver',accepted:'Driver is on the way',arrived:'Driver has arrived',in_progress:'Trip in progress',completed:'Trip completed ✓',cancelled:'Trip cancelled',
+  ended:'Tracking ended',bad:'Invalid link',noloc:'No location yet',kids:' · 👶 with children',with:'with'}
+};
+let LANG=(new URLSearchParams(location.search).get('l'))||localStorage.getItem('wassala_lang')||((navigator.language||'ar').slice(0,2));
+if(!T[LANG])LANG='ar';
+function applyLang(){document.documentElement.lang=LANG;document.documentElement.dir=LANG==='ar'?'rtl':'ltr';
+ document.querySelectorAll('[data-k]').forEach(e=>e.textContent=T[LANG][e.dataset.k]);
+ document.querySelectorAll('#lang button').forEach(b=>b.classList.toggle('on',b.dataset.l===LANG));
+ try{localStorage.setItem('wassala_lang',LANG)}catch(e){} if(last)render(last);}
+const lb=document.getElementById('lang');
+[['ar','ع'],['fr','FR'],['en','EN']].forEach(([l,t])=>{const b=document.createElement('button');b.dataset.l=l;b.textContent=t;b.onclick=()=>{LANG=l;applyLang()};lb.appendChild(b)});
+const map=L.map('map',{zoomControl:true}).setView([36.75,3.06],12);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{attribution:'Tiles © Esri',maxZoom:19}).addTo(map);
+let carM=null,destM=null,last=null,fitted=false;
+const q=new URLSearchParams(location.search),r=q.get('r'),t=q.get('t');
+function setSt(txt,cls){const s=document.getElementById('st');s.textContent=txt;s.className='st '+(cls||'')}
+function render(d){
+ last=d;const L10=T[LANG];
+ if(d.ended&&!d.status){setSt(L10.ended,'bad');return}
+ setSt(L10[d.status]||L10.ended,d.status==='cancelled'?'bad':(d.status==='completed'||d.status==='in_progress'||d.status==='accepted'||d.status==='arrived'?'ok':''));
+ document.getElementById('who').textContent=(d.clientName||'')+(d.driverName?(' '+L10.with+' '+d.driverName):'')+(d.withChildren?L10.kids:'');
+ document.getElementById('from').textContent=d.pickupText||'—';
+ document.getElementById('to').textContent=d.destinationText||'—';
+ const u=d.loc&&d.loc.updatedAt?new Date(d.loc.updatedAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):L10.noloc;
+ document.getElementById('upd').textContent=u;
+ if(d.destination&&Number.isFinite(d.destination.lat)){const p=[d.destination.lat,d.destination.lng];if(!destM)destM=L.marker(p).addTo(map);else destM.setLatLng(p)}
+ if(d.loc){const p=[d.loc.lat,d.loc.lng];if(!carM)carM=L.circleMarker(p,{radius:10,color:'#8c3a57',fillColor:'#c2587b',fillOpacity:1}).addTo(map);else carM.setLatLng(p);
+  if(!fitted){map.setView(p,15);fitted=true}else map.panTo(p)}
+}
+async function tick(){
+ try{const res=await fetch('/.netlify/functions/safety?r='+encodeURIComponent(r)+'&t='+encodeURIComponent(t),{cache:'no-store'});
+  if(!res.ok){setSt(T[LANG].bad,'bad');clearInterval(iv);return}
+  const d=await res.json();render(d);if(d.ended)clearInterval(iv)}catch(e){}
+}
+applyLang();
+let iv=null;
+if(!r||!t){setSt(T[LANG].bad,'bad')}else{tick();iv=setInterval(tick,8000)}
+</script>
+</body>
+</html>
