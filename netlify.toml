@@ -1,0 +1,26 @@
+[build]
+  publish = "."
+
+[functions]
+  directory = "netlify/functions"
+
+# رابط نظيف للـ webhook (بعض الفورمات ما يقبلوش /.netlify/ فالرابط)
+[[redirects]]
+  from = "/api/chargily-webhook"
+  to = "/.netlify/functions/chargily-webhook"
+  status = 200
+  force = true
+
+# الصفحة وملف الخدمة ديما يتجددو (باش التحديثات توصل)
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/service-worker.js"
+  [headers.values]
+    Cache-Control = "no-cache"
